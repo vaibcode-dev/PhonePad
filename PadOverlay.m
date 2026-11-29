@@ -128,7 +128,12 @@ static NSString *const kSensKey = @"PhonePadSens";
 - (void)attachSoon {
     if ([self attachToActiveScene]) return;
 
-    if (_attachTries++ > 30) return;
+    if (_attachTries >= 10) {
+        [self attachLegacy];      // SpringBoard не отдал сцену — обычное окно
+        return;
+    }
+
+    _attachTries++;
     __weak PadOverlay *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
@@ -148,6 +153,7 @@ static NSString *const kSensKey = @"PhonePadSens";
 
 - (void)attachToScene:(UIWindowScene *)scene {
     if (_window && _window.windowScene == scene) return;
+    if (_window && !_window.windowScene) return;   // уже работает окно без сцены
 
     if (_window) {
         _window.hidden = YES;
@@ -164,6 +170,24 @@ static NSString *const kSensKey = @"PhonePadSens";
     PadWindow *window = [[PadWindow alloc] initWithWindowScene:scene];
     window.rootViewController = root;
     window.frame = scene.coordinateSpace.bounds;
+    window.windowLevel = 10000000.0;
+    window.backgroundColor = [UIColor clearColor];
+    window.wantsKey = NO;
+    window.hidden = NO;
+
+    _window = window;
+    _root = root;
+
+    [self buildUI];
+}
+
+- (void)attachLegacy {
+    if (_window) return;
+
+    PadRootController *root = [[PadRootController alloc] init];
+
+    PadWindow *window = [[PadWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    window.rootViewController = root;
     window.windowLevel = 10000000.0;
     window.backgroundColor = [UIColor clearColor];
     window.wantsKey = NO;
