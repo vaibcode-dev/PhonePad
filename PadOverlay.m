@@ -1,4 +1,4 @@
-#import "PadOverlay.h"
+﻿#import "PadOverlay.h"
 
 #import "PadClient.h"
 #import "PadView.h"
@@ -70,8 +70,6 @@ static NSString *const kSensKey = @"PhonePadSens";
     BOOL _installed;
     BOOL _panelOpen;
     NSInteger _attachTries;
-
-    __weak UIWindow *_prevKey;
 }
 
 + (instancetype)shared {
@@ -250,7 +248,6 @@ static NSString *const kSensKey = @"PhonePadSens";
                      }
                      completion:nil];
 
-    [self grabKey];
 }
 
 - (void)hidePanel {
@@ -276,7 +273,6 @@ static NSString *const kSensKey = @"PhonePadSens";
                          s->_button.hidden = NO;
                      }];
 
-    if (!_settings) [self releaseKey];
 }
 
 #pragma mark настройки
@@ -310,14 +306,12 @@ static NSString *const kSensKey = @"PhonePadSens";
                           port:_client.port
                         manual:[_client hasManualHost]];
 
-    [self grabKey];
 }
 
 - (void)hideSettings {
     if (!_settings) return;
     [_settings removeFromSuperview];
     _settings = nil;
-    if (!_panelOpen) [self releaseKey];
 }
 
 - (void)refreshSettings {
@@ -336,36 +330,6 @@ static NSString *const kSensKey = @"PhonePadSens";
 - (void)statusChanged:(BOOL)connected {
     [_panel setConnected:connected];
     [self refreshSettings];
-}
-
-#pragma mark клавиатурный фокус
-
-- (void)grabKey {
-    if (!_window || _window.wantsKey) return;
-    _prevKey = [UIApplication sharedApplication].keyWindow;
-    _window.wantsKey = YES;
-    [_window makeKeyWindow];
-}
-
-- (void)releaseKey {
-    if (!_window) return;
-    _window.wantsKey = NO;
-
-    UIWindow *prev = _prevKey;
-    _prevKey = nil;
-
-    if (prev && prev != _window && !prev.hidden) {
-        [prev makeKeyWindow];
-        return;
-    }
-
-    UIWindowScene *scene = _window.windowScene;
-    for (UIWindow *w in scene.windows) {
-        if (w != _window && !w.hidden) {
-            [w makeKeyWindow];
-            break;
-        }
-    }
 }
 
 #pragma mark память настроек
