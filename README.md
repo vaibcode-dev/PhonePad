@@ -31,7 +31,8 @@ iPad-страницы, плюс отдельный порт `8091` для тел
 - iPhone 6s / 7 (arm64) на iOS 15.0–15.8.x.
 - Rootless-джейлбрейк с Sileo/Zebra (Dopamine, palera1n rootless).
 - Пакет `mobilesubstrate` или `ellekit`.
-- Приложение **PhonePad App** (`.ipa`) — иконка на домашнем экране.
+- Приложение **PhonePad App** (`.ipa`) — иконка на домашнем экране:
+  `https://github.com/vaibcode-dev/PhonePadApp`.
 - Сервер trackpad на ПК версии с портом `8091` (TCP + UDP).
 - Телефон и ПК в одной сети Wi-Fi.
 
