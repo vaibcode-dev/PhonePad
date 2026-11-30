@@ -17,6 +17,7 @@ static const CGFloat kHeaderHeight = 58.0;
 @property (nonatomic, strong) UIView *dot;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UIButton *settingsButton;
+@property (nonatomic, strong) UIButton *exitButton;
 @property (nonatomic, strong) UIView *separator;
 
 @property (nonatomic, strong) PadView *pad;
@@ -107,6 +108,22 @@ static const CGFloat kHeaderHeight = 58.0;
                   forControlEvents:UIControlEventTouchUpInside];
     [self.header addSubview:self.settingsButton];
 
+    // Видимый выход: в автономном режиме (без твика) это единственный
+    // способ закрыть тачпад, кроме трёх пальцев. Без него экран кажется
+    // «залипшим».
+    self.exitButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.exitButton setTitle:@"Выйти" forState:UIControlStateNormal];
+    [self.exitButton setTitleColor:[UIColor whiteColor]
+                          forState:UIControlStateNormal];
+    self.exitButton.titleLabel.font = [UIFont boldSystemFontOfSize:13.5];
+    self.exitButton.backgroundColor =
+        [UIColor colorWithRed:0.85 green:0.25 blue:0.25 alpha:1.0];
+    self.exitButton.layer.cornerRadius = 16.0;
+    [self.exitButton addTarget:self
+                        action:@selector(exitTapped)
+              forControlEvents:UIControlEventTouchUpInside];
+    [self.header addSubview:self.exitButton];
+
     self.separator = [[UIView alloc] initWithFrame:CGRectZero];
     self.separator.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.06];
     [self.view addSubview:self.separator];
@@ -161,12 +178,18 @@ static const CGFloat kHeaderHeight = 58.0;
 
     CGFloat midY = safeTop + kHeaderHeight / 2.0;
 
-    self.titleLabel.frame = CGRectMake(20, safeTop + 8, 150, 26);
+    self.titleLabel.frame = CGRectMake(20, safeTop + 8, 130, 26);
 
     CGSize gearSize = CGSizeMake(104, 32);
     self.settingsButton.frame =
         CGRectMake(w - 20 - gearSize.width, midY - gearSize.height / 2.0,
                    gearSize.width, gearSize.height);
+
+    CGSize exitSize = CGSizeMake(78, 32);
+    self.exitButton.frame =
+        CGRectMake(self.settingsButton.frame.origin.x - 8 - exitSize.width,
+                   midY - exitSize.height / 2.0,
+                   exitSize.width, exitSize.height);
 
     self.dot.frame = CGRectMake(21, safeTop + 40, 8, 8);
     self.statusLabel.frame = CGRectMake(35, safeTop + 34,
@@ -228,6 +251,10 @@ static const CGFloat kHeaderHeight = 58.0;
 }
 
 #pragma mark - настройки
+
+- (void)exitTapped {
+    exit(0);
+}
 
 - (void)settingsTapped {
     if (self.settings) return;
