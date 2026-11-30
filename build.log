@@ -1,0 +1,25 @@
+[1;31m> [1;3;39mMaking all for tweak PhonePad…[m
+[0;31m==> [1;39mPreprocessing Tweak.x…[m
+[0;32m==> [1;39mCompiling PadClient.m (arm64)…[m
+[0;32m==> [1;39mCompiling PadOverlay.m (arm64)…[m
+[0;32m==> [1;39mCompiling Tweak.x (arm64)…[m
+[0;32m==> [1;39mCompiling PadSettings.m (arm64)…[m
+[0;32m==> [1;39mCompiling PadView.m (arm64)…[m
+[0;33m==> [1;39mLinking tweak PhonePad (arm64)…[m
+[0;34m==> [1;39mStripping PhonePad (arm64)…[m
+[0;34m==> [1;39mSigning PhonePad…[m
+[1;31m> [1;3;39mMaking all in app…[m
+[1;31m> [1;3;39mMaking all for application PhonePad…[m
+[0;35m==> [1;39mCopying resource directories into the application wrapper…[m
+[0;32m==> [1;39mCompiling main.m (arm64)…[m
+[0;32m==> [1;39mCompiling LaunchViewController.m (arm64)…[m
+[0;32m==> [1;39mCompiling AppDelegate.m (arm64)…[m
+[0;32m==> [1;39mCompiling RootViewController.m (arm64)…[m
+[0;33m==> [1;39mLinking application PhonePad (arm64)…[m
+[0;34m==> [1;39mStripping PhonePad (arm64)…[m
+[0;34m==> [1;39mSigning PhonePad…[m
+[1;31m> [1;3;39mMaking stage for tweak PhonePad…[m
+[1;31m> [1;3;39mMaking stage in app…[m
+[1;31m> [1;3;39mMaking stage for application PhonePad…[m
+od: write error: Broken pipe
+dm.pl: building package `com.vaibcode.phonepad:iphoneos-arm64' in `./packages/com.vaibcode.phonepad_1.2.1_iphoneos-arm64.deb'
