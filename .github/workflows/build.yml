@@ -50,6 +50,9 @@ jobs:
           set -euo pipefail
           DEB=$(ls packages/*.deb | head -n1)
           echo "deb: $DEB"
+
+          # dpkg-deb -c показывает только содержимое data.tar, файлы DEBIAN
+          # в него не входят — control-скрипты достаём отдельно.
           dpkg-deb -c "$DEB" > contents.txt
           cat contents.txt
 
@@ -59,16 +62,19 @@ jobs:
             echo "::error::В .deb нет приложения PhonePad.app"; exit 1; }
           grep -q 'Applications/PhonePad.app/Info.plist$' contents.txt || {
             echo "::error::В .deb нет Info.plist приложения"; exit 1; }
-          grep -q 'DEBIAN/postinst$' contents.txt || {
-            echo "::error::В .deb нет postinst"; exit 1; }
+
+          rm -rf ctrl
+          dpkg-deb -e "$DEB" ctrl
+          ls -l ctrl
+          test -f ctrl/postinst || {
+            echo "::error::В .deb нет DEBIAN/postinst"; exit 1; }
 
           # postinst должен быть исполняемым, иначе dpkg его не запустит.
-          MODE=$(awk '/DEBIAN\/postinst$/ {print $1}' contents.txt)
-          echo "postinst mode: $MODE"
-          case "$MODE" in
-            -rwx*) ;;
-            *) echo "::error::postinst не исполняемый: $MODE"; exit 1 ;;
-          esac
+          test -x ctrl/postinst || {
+            echo "::error::postinst не исполняемый"; exit 1; }
+
+          grep -q 'uicache' ctrl/postinst || {
+            echo "::error::postinst не вызывает uicache"; exit 1; }
 
       - name: Upload .deb
         uses: actions/upload-artifact@v4
