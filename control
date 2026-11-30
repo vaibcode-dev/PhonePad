@@ -1,6 +1,6 @@
 Package: com.vaibcode.phonepad
 Name: PhonePad
-Version: 1.0.0
+Version: 1.1.0
 Architecture: iphoneos-arm64
 Description: Тачпад для ПК поверх любых приложений (iOS 15, rootless)
  Плавающая кнопка открывает полноэкранный тачпад: движение курсора,

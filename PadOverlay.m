@@ -57,6 +57,32 @@ static NSString *const kSensKey = @"PhonePadSens";
 
 @end
 
+#pragma mark - связь с иконкой-приложением
+
+// Иконка PhonePad на домашнем экране — обычное приложение. Оно посылает
+// Darwin-уведомления, а твик в SpringBoard их ловит и открывает тачпад.
+// ping/pong нужны приложению, чтобы понять, установлен ли твик.
+static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
+                              CFNotificationName name, const void *object,
+                              CFDictionaryRef userInfo) {
+    if (!name) return;
+
+    NSString *note = (__bridge NSString *)name;
+    PadOverlay *overlay = (__bridge PadOverlay *)observer;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ([note isEqualToString:@"com.vaibcode.phonepad.ping"]) {
+            CFNotificationCenterPostNotification(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                CFSTR("com.vaibcode.phonepad.pong"), NULL, NULL, TRUE);
+        } else if ([note isEqualToString:@"com.vaibcode.phonepad.open"]) {
+            [overlay showPanel];
+        } else if ([note isEqualToString:@"com.vaibcode.phonepad.close"]) {
+            [overlay hidePanel];
+        }
+    });
+}
+
 #pragma mark - оверлей
 
 @implementation PadOverlay {
@@ -70,6 +96,7 @@ static NSString *const kSensKey = @"PhonePadSens";
     BOOL _installed;
     BOOL _panelOpen;
     NSInteger _attachTries;
+    NSTimeInterval _openedAt;
 }
 
 + (instancetype)shared {
@@ -111,6 +138,19 @@ static NSString *const kSensKey = @"PhonePadSens";
              object:nil];
 
     [_client start];
+
+    CFNotificationCenterRef darwin = CFNotificationCenterGetDarwinNotifyCenter();
+    NSArray *notes = @[ @"com.vaibcode.phonepad.ping",
+                        @"com.vaibcode.phonepad.open",
+                        @"com.vaibcode.phonepad.close" ];
+    for (NSString *note in notes) {
+        CFNotificationCenterAddObserver(darwin, (__bridge void *)self,
+                                        PadNotifyCallback,
+                                        (__bridge CFStringRef)note,
+                                        NULL,
+                                        CFNotificationSuspensionBehaviorDeliverImmediately);
+    }
+
     [self attachSoon];
 }
 
@@ -121,7 +161,11 @@ static NSString *const kSensKey = @"PhonePadSens";
 }
 
 - (void)sceneDeactivated:(NSNotification *)note {
-    if (_panelOpen) [self hidePanel];
+    // Панель могла только что открыться из иконки-приложения: не закрываем
+    // её на время переключения сцен между приложением и SpringBoard.
+    if (_panelOpen && [NSDate timeIntervalSinceReferenceDate] - _openedAt > 2.0) {
+        [self hidePanel];
+    }
     if (_settings) [self hideSettings];
 }
 
@@ -205,13 +249,9 @@ static NSString *const kSensKey = @"PhonePadSens";
     CGRect bounds = _root.view.bounds;
     __weak PadOverlay *weakSelf = self;
 
-    PadButton *button = [[PadButton alloc] initWithFrame:CGRectMake(0, 0, 58, 58)];
-    button.onTap = ^{ [weakSelf showPanel]; };
-    button.onLongPress = ^{ [weakSelf showSettings]; };
-    button.onMoved = ^(CGPoint center) { [weakSelf saveButtonCenter:center]; };
-    [_root.view addSubview:button];
-    [button placeAtFraction:[self buttonFraction] inBounds:bounds animated:NO];
-    _button = button;
+    // Плавающей кнопки больше нет: тачпад открывается иконкой-приложением
+    // через Darwin-уведомление com.vaibcode.phonepad.open.
+    _button = nil;
 
     PadPanelView *panel = [[PadPanelView alloc] initWithFrame:bounds];
     panel.autoresizingMask = UIViewAutoresizingFlexibleWidth |
@@ -256,7 +296,8 @@ static NSString *const kSensKey = @"PhonePadSens";
     if (_panelOpen) return;
 
     _panelOpen = YES;
-    _button.hidden = YES;
+    _openedAt = [NSDate timeIntervalSinceReferenceDate];
+    if (_button) _button.hidden = YES;
 
     _panel.hidden = NO;
     _panel.alpha = 0.0;
@@ -294,7 +335,7 @@ static NSString *const kSensKey = @"PhonePadSens";
                          s->_panel.hidden = YES;
                          s->_panel.alpha = 1.0;
                          s->_panel.transform = CGAffineTransformIdentity;
-                         s->_button.hidden = NO;
+                         if (s->_button) s->_button.hidden = NO;
                      }];
 
 }
