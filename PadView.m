@@ -36,8 +36,23 @@ static const CGFloat kWheelStep = 12.0;
         self.multipleTouchEnabled = YES;
         self.exclusiveTouch = NO;
         self.sensitivity = 1.8;
+
+        // Аварийный выход: тап тремя пальцами закрывает тачпад, даже если
+        // шапка почему-то недоступна.
+        UITapGestureRecognizer *closeTap =
+            [[UITapGestureRecognizer alloc] initWithTarget:self
+                                                    action:@selector(handleCloseTap:)];
+        closeTap.numberOfTouchesRequired = 3;
+        closeTap.cancelsTouchesInView = NO;
+        closeTap.delaysTouchesEnded = NO;
+        [self addGestureRecognizer:closeTap];
     }
     return self;
+}
+
+- (void)handleCloseTap:(UITapGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateEnded) return;
+    if (self.onCloseRequest) self.onCloseRequest();
 }
 
 - (void)reset {
@@ -415,7 +430,8 @@ static const CGFloat kWheelStep = 12.0;
         _hint.textColor = [UIColor colorWithWhite:0.55 alpha:1.0];
         _hint.font = [UIFont systemFontOfSize:12.5];
         _hint.text = @"води пальцем — курсор\nтап — клик · два пальца — прокрутка\n"
-                     @"два пальца тап — правый клик\nдержи 0,5 с — перетаскивание";
+                     @"два пальца тап — правый клик\nдержи 0,5 с — перетаскивание\n"
+                     @"3 пальца — закрыть тачпад";
         _hint.userInteractionEnabled = NO;
         [self addSubview:_hint];
 
@@ -476,7 +492,7 @@ static const CGFloat kWheelStep = 12.0;
     CGFloat padTop = safeTop + barH;
     _pad.frame = CGRectMake(0, padTop, w, h - padTop);
 
-    CGFloat hintH = 76.0;
+    CGFloat hintH = 94.0;
     _hint.frame = CGRectMake(16, h - safeBottom - hintH - 8, w - 32, hintH);
 }
 

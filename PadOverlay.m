@@ -217,6 +217,7 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
     window.windowLevel = 10000000.0;
     window.backgroundColor = [UIColor clearColor];
     window.wantsKey = NO;
+    window.userInteractionEnabled = NO;   // пока тачпад закрыт — не мешаем
     window.hidden = NO;
 
     _window = window;
@@ -235,6 +236,7 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
     window.windowLevel = 10000000.0;
     window.backgroundColor = [UIColor clearColor];
     window.wantsKey = NO;
+    window.userInteractionEnabled = NO;   // пока тачпад закрыт — не мешаем
     window.hidden = NO;
 
     _window = window;
@@ -259,6 +261,7 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
     panel.hidden = YES;
     panel.pad.client = _client;
     panel.pad.sensitivity = [self sensitivity];
+    panel.pad.onCloseRequest = ^{ [weakSelf hidePanel]; };
     panel.onClose = ^{ [weakSelf hidePanel]; };
     panel.onSettings = ^{ [weakSelf showSettings]; };
     [_root.view addSubview:panel];
@@ -293,26 +296,18 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
         [self attachToActiveScene];
         if (!_window) return;
     }
-    if (_panelOpen) return;
+    if (!_panel || _panelOpen) return;
 
     _panelOpen = YES;
     _openedAt = [NSDate timeIntervalSinceReferenceDate];
     if (_button) _button.hidden = YES;
 
+    // Без анимации: меньше шансов, что панель «застрянет» невидимой.
+    _window.userInteractionEnabled = YES;
     _panel.hidden = NO;
-    _panel.alpha = 0.0;
-    _panel.transform = CGAffineTransformMakeScale(0.97, 0.97);
+    _panel.alpha = 1.0;
+    _panel.transform = CGAffineTransformIdentity;
     [_panel setConnected:_client.isConnected];
-
-    [UIView animateWithDuration:0.18
-                          delay:0
-                        options:UIViewAnimationOptionBeginFromCurrentState
-                     animations:^{
-                         self->_panel.alpha = 1.0;
-                         self->_panel.transform = CGAffineTransformIdentity;
-                     }
-                     completion:nil];
-
 }
 
 - (void)hidePanel {
@@ -321,23 +316,12 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
 
     [_panel.pad reset];
 
-    __weak PadOverlay *weakSelf = self;
-    [UIView animateWithDuration:0.15
-                          delay:0
-                        options:UIViewAnimationOptionBeginFromCurrentState
-                     animations:^{
-                         self->_panel.alpha = 0.0;
-                     }
-                     completion:^(BOOL finished) {
-                         PadOverlay *s = weakSelf;
-                         if (!s) return;
-                         if (s->_panelOpen) return;
-                         s->_panel.hidden = YES;
-                         s->_panel.alpha = 1.0;
-                         s->_panel.transform = CGAffineTransformIdentity;
-                         if (s->_button) s->_button.hidden = NO;
-                     }];
-
+    // Убираем сразу: скрытая панель не перехватывает касания.
+    _panel.hidden = YES;
+    _panel.alpha = 1.0;
+    _panel.transform = CGAffineTransformIdentity;
+    if (_window) _window.userInteractionEnabled = NO;
+    if (_button) _button.hidden = NO;
 }
 
 #pragma mark настройки
