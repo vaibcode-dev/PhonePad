@@ -1,0 +1,46 @@
+#!/bin/sh
+# PhonePad — postinst
+#
+# В пакете два компонента:
+#   1) твик  /var/jb/Library/MobileSubstrate/DynamicLibraries/PhonePad.dylib
+#   2) иконка /var/jb/Applications/PhonePad.app
+#
+# После установки нужно зарегистрировать приложение в SpringBoard (uicache),
+# иначе иконка появится только после ручного respring.
+# Отчёт пишется в /var/mobile/PhonePad-install.txt
+
+LOG=/var/mobile/PhonePad-install.txt
+APP=/var/jb/Applications/PhonePad.app
+
+{
+	echo "PhonePad postinst: $(date)"
+
+	echo
+	echo "=== Твик ==="
+	ls -l /var/jb/Library/MobileSubstrate/DynamicLibraries/PhonePad.dylib \
+	      /var/jb/Library/MobileSubstrate/DynamicLibraries/PhonePad.plist 2>&1
+
+	echo
+	echo "=== Приложение ==="
+	ls -ld "$APP" 2>&1
+	ls -l "$APP" 2>&1 | head -n 20
+
+	echo
+	echo "=== uicache ==="
+	if [ -x /var/jb/usr/bin/uicache ]; then
+		/var/jb/usr/bin/uicache -p "$APP" 2>&1
+		echo "uicache exit=$?"
+	elif [ -x /usr/bin/uicache ]; then
+		/usr/bin/uicache -p "$APP" 2>&1
+		echo "uicache exit=$?"
+	elif command -v uicache >/dev/null 2>&1; then
+		uicache -p "$APP" 2>&1
+		echo "uicache exit=$?"
+	else
+		echo "uicache не найден — иконка появится после respring"
+	fi
+} > "$LOG" 2>&1
+
+chmod 644 "$LOG" 2>/dev/null
+
+exit 0

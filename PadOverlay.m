@@ -95,8 +95,8 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
 
     BOOL _installed;
     BOOL _panelOpen;
+    BOOL _wantOpen;
     NSInteger _attachTries;
-    NSTimeInterval _openedAt;
 }
 
 + (instancetype)shared {
@@ -127,16 +127,6 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
         });
     };
 
-    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-    [nc addObserver:self
-           selector:@selector(sceneActivated:)
-               name:UISceneDidActivateNotification
-             object:nil];
-    [nc addObserver:self
-           selector:@selector(sceneDeactivated:)
-               name:UISceneWillDeactivateNotification
-             object:nil];
-
     [_client start];
 
     CFNotificationCenterRef darwin = CFNotificationCenterGetDarwinNotifyCenter();
@@ -154,60 +144,58 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
     [self attachSoon];
 }
 
-- (void)sceneActivated:(NSNotification *)note {
-    UIScene *scene = note.object;
-    if (![scene isKindOfClass:[UIWindowScene class]]) return;
-    [self attachToScene:(UIWindowScene *)scene];
-}
+#pragma mark окно
 
-- (void)sceneDeactivated:(NSNotification *)note {
-    // Панель могла только что открыться из иконки-приложения: не закрываем
-    // её на время переключения сцен между приложением и SpringBoard.
-    if (_panelOpen && [NSDate timeIntervalSinceReferenceDate] - _openedAt > 2.0) {
-        [self hidePanel];
+// Сцена самого SpringBoard (домашний экран). Окно в этой сцене живёт
+// независимо от того, какое приложение открыто, и не пропадает, когда
+// закрывается приложение-иконка. Привязка к чужой сцене (приложения) как раз
+// и оставляла невидимое окно поверх домашнего экрана.
+static UIWindowScene *PadHomeScene(void) {
+    UIApplication *app = [UIApplication sharedApplication];
+
+    // У SpringBoard есть собственное окно — домашний экран/статус-бар.
+    id delegate = app.delegate;
+    if ([delegate respondsToSelector:@selector(window)]) {
+        UIWindow *w = [delegate window];
+        if (w.windowScene) return w.windowScene;
     }
-    if (_settings) [self hideSettings];
+
+    for (UIWindow *w in app.windows) {
+        if (w.windowScene) return w.windowScene;
+    }
+
+    for (UIScene *s in app.connectedScenes) {
+        if (![s isKindOfClass:[UIWindowScene class]]) continue;
+        if (s.activationState == UISceneActivationStateForegroundActive)
+            return (UIWindowScene *)s;
+    }
+    return nil;
 }
 
 - (void)attachSoon {
-    if ([self attachToActiveScene]) return;
+    if (_window) return;
 
-    if (_attachTries >= 10) {
-        [self attachLegacy];      // SpringBoard не отдал сцену — обычное окно
+    UIWindowScene *scene = PadHomeScene();
+    if (scene) {
+        [self attachToScene:scene];
+        return;
+    }
+
+    if (_attachTries >= 60) {          // ~15 секунд
+        [self attachLegacy];           // сцены нет — обычное окно
         return;
     }
 
     _attachTries++;
     __weak PadOverlay *weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         [weakSelf attachSoon];
     });
 }
 
-- (BOOL)attachToActiveScene {
-    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
-        if (scene.activationState != UISceneActivationStateForegroundActive) continue;
-        [self attachToScene:(UIWindowScene *)scene];
-        return YES;
-    }
-    return NO;
-}
-
 - (void)attachToScene:(UIWindowScene *)scene {
-    if (_window && _window.windowScene == scene) return;
-    if (_window && !_window.windowScene) return;   // уже работает окно без сцены
-
-    if (_window) {
-        _window.hidden = YES;
-        _window = nil;
-        _panel = nil;
-        _button = nil;
-        _settings = nil;
-        _root = nil;
-        _panelOpen = NO;
-    }
+    if (_window) return;
 
     PadRootController *root = [[PadRootController alloc] init];
 
@@ -216,14 +204,19 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
     window.frame = scene.coordinateSpace.bounds;
     window.windowLevel = 10000000.0;
     window.backgroundColor = [UIColor clearColor];
+    window.opaque = NO;
     window.wantsKey = NO;
-    window.userInteractionEnabled = NO;   // пока тачпад закрыт — не мешаем
-    window.hidden = NO;
+    // Скрытое окно не перехватывает касания вообще. Показываем его только
+    // в presentPanel, когда тачпад действительно открыт.
+    window.userInteractionEnabled = NO;
+    window.hidden = YES;
 
     _window = window;
     _root = root;
 
     [self buildUI];
+
+    if (_wantOpen) [self presentPanel];
 }
 
 - (void)attachLegacy {
@@ -235,14 +228,17 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
     window.rootViewController = root;
     window.windowLevel = 10000000.0;
     window.backgroundColor = [UIColor clearColor];
+    window.opaque = NO;
     window.wantsKey = NO;
-    window.userInteractionEnabled = NO;   // пока тачпад закрыт — не мешаем
-    window.hidden = NO;
+    window.userInteractionEnabled = NO;
+    window.hidden = YES;
 
     _window = window;
     _root = root;
 
     [self buildUI];
+
+    if (_wantOpen) [self presentPanel];
 }
 
 - (void)buildUI {
@@ -292,36 +288,53 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
 #pragma mark панель
 
 - (void)showPanel {
+    _wantOpen = YES;
+
     if (!_window) {
-        [self attachToActiveScene];
-        if (!_window) return;
+        // Окна ещё нет (SpringBoard только запустился) — привяжемся и
+        // покажем панель, как только появится сцена.
+        [self attachSoon];
+        return;
     }
-    if (!_panel || _panelOpen) return;
+
+    [self presentPanel];
+}
+
+- (void)presentPanel {
+    if (!_window || !_panel) return;
+    if (_panelOpen && !_window.hidden) return;
 
     _panelOpen = YES;
-    _openedAt = [NSDate timeIntervalSinceReferenceDate];
-    if (_button) _button.hidden = YES;
 
     // Без анимации: меньше шансов, что панель «застрянет» невидимой.
-    _window.userInteractionEnabled = YES;
     _panel.hidden = NO;
     _panel.alpha = 1.0;
     _panel.transform = CGAffineTransformIdentity;
     [_panel setConnected:_client.isConnected];
+
+    _window.userInteractionEnabled = YES;
+    _window.hidden = NO;
 }
 
 - (void)hidePanel {
-    if (!_panelOpen) return;
+    _wantOpen = NO;
     _panelOpen = NO;
 
-    [_panel.pad reset];
+    if (_panel) {
+        [_panel.pad reset];
+        _panel.hidden = YES;
+        _panel.alpha = 1.0;
+        _panel.transform = CGAffineTransformIdentity;
+    }
 
-    // Убираем сразу: скрытая панель не перехватывает касания.
-    _panel.hidden = YES;
-    _panel.alpha = 1.0;
-    _panel.transform = CGAffineTransformIdentity;
-    if (_window) _window.userInteractionEnabled = NO;
-    if (_button) _button.hidden = NO;
+    [self hideSettings];
+
+    if (_window) {
+        // hidden = YES — жёсткая гарантия: закрытый тачпад не ловит касания
+        // и не мешает домашнему экрану и приложениям.
+        _window.userInteractionEnabled = NO;
+        _window.hidden = YES;
+    }
 }
 
 #pragma mark настройки
@@ -329,8 +342,8 @@ static void PadNotifyCallback(CFNotificationCenterRef center, void *observer,
 - (void)showSettings {
     if (_settings) return;
     if (!_window) {
-        [self attachToActiveScene];
-        if (!_window) return;
+        [self attachSoon];
+        return;
     }
 
     PadSettingsView *settings = [[PadSettingsView alloc] initWithFrame:_root.view.bounds];

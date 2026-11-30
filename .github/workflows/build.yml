@@ -34,10 +34,41 @@ jobs:
           test -f "${THEOS}/makefiles/common.mk" || { echo "::error::Theos не установился: нет makefiles/common.mk"; exit 1; }
           test -d "${THEOS}/sdks/iPhoneOS15.6.sdk" || { echo "::error::Нет SDK iPhoneOS15.6"; ls "${THEOS}/sdks"; exit 1; }
 
+      - name: Prepare scripts
+        run: |
+          set -euo pipefail
+          chmod +x layout/DEBIAN/postinst
+          ls -l layout/DEBIAN/postinst
+
       - name: Build .deb
         run: |
           set -o pipefail
           make package FINALPACKAGE=1 2>&1 | tee build.log
+
+      - name: Verify package contents
+        run: |
+          set -euo pipefail
+          DEB=$(ls packages/*.deb | head -n1)
+          echo "deb: $DEB"
+          dpkg-deb -c "$DEB" > contents.txt
+          cat contents.txt
+
+          grep -q 'PhonePad.dylib$' contents.txt || {
+            echo "::error::В .deb нет твика PhonePad.dylib"; exit 1; }
+          grep -q 'Applications/PhonePad.app/PhonePad$' contents.txt || {
+            echo "::error::В .deb нет приложения PhonePad.app"; exit 1; }
+          grep -q 'Applications/PhonePad.app/Info.plist$' contents.txt || {
+            echo "::error::В .deb нет Info.plist приложения"; exit 1; }
+          grep -q 'DEBIAN/postinst$' contents.txt || {
+            echo "::error::В .deb нет postinst"; exit 1; }
+
+          # postinst должен быть исполняемым, иначе dpkg его не запустит.
+          MODE=$(awk '/DEBIAN\/postinst$/ {print $1}' contents.txt)
+          echo "postinst mode: $MODE"
+          case "$MODE" in
+            -rwx*) ;;
+            *) echo "::error::postinst не исполняемый: $MODE"; exit 1 ;;
+          esac
 
       - name: Upload .deb
         uses: actions/upload-artifact@v4
@@ -89,6 +120,7 @@ jobs:
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 
           cp "$GITHUB_WORKSPACE/build.log" ./build.log 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE"/contents.txt ./contents.txt 2>/dev/null || true
           cp "$GITHUB_WORKSPACE"/packages/*.deb ./ 2>/dev/null || true
 
           {

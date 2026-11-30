@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 
 // Оверлей поверх SpringBoard и всех приложений:
-// плавающая кнопка -> полноэкранный тачпад.
+// иконка PhonePad на домашнем экране -> полноэкранный тачпад.
 @interface PadOverlay : NSObject
 
 + (instancetype)shared;
