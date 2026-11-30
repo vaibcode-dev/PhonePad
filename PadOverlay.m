@@ -154,13 +154,11 @@ static UIWindowScene *PadHomeScene(void) {
     UIApplication *app = [UIApplication sharedApplication];
 
     // У SpringBoard есть собственное окно — домашний экран/статус-бар.
+    // Вызов через id: свойство window у делегата помечено deprecated,
+    // а нам нужна именно сцена SpringBoard.
     id delegate = app.delegate;
     if ([delegate respondsToSelector:@selector(window)]) {
         UIWindow *w = [delegate window];
-        if (w.windowScene) return w.windowScene;
-    }
-
-    for (UIWindow *w in app.windows) {
         if (w.windowScene) return w.windowScene;
     }
 
